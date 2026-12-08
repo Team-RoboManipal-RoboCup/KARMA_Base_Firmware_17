@@ -11,7 +11,9 @@
   ******************************************************************************
   */
 
+#include "config.h"
 #include "sport.h"
+#include "robot_state.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -33,24 +35,10 @@
  * - IDR: Bit 7 = Read Pin
  */
 
-#define PA7_SET_OUTPUT() do { \
-    GPIOA->MODER = (GPIOA->MODER & ~(0x3U << 14)) | (0x1U << 14); \
-    GPIOA->PUPDR &= ~(0x3U << 14); \
-    GPIOA->OTYPER &= ~(1U << 7); \
-    GPIOA->OSPEEDR |= (0x3U << 14); \
-} while(0)
-
-#define PA7_SET_INPUT() do { \
-    GPIOA->MODER &= ~(0x3U << 14); \
-    GPIOA->PUPDR = (GPIOA->PUPDR & ~(0x3U << 14)) | (0x2U << 14); /* Pull-Down: 10b */ \
-    GPIOA->BSRR = ((uint32_t)GPIO_PIN_7 << 16U); /* Clear output register latch */ \
-} while(0)
-
-#define PA7_HIGH() (GPIOA->BSRR = GPIO_PIN_7)
-#define PA7_LOW()  (GPIOA->BSRR = ((uint32_t)GPIO_PIN_7 << 16U))
-#define PA7_READ() ((GPIOA->IDR & GPIO_PIN_7) != 0)
+/* PA7 bit-bang GPIO macros live in config.h */
 
 static uint32_t bitCycles;
+static uint32_t s_last_poll_tick;
 static bool s_rx_frame_active = false;
 
 /*
@@ -76,8 +64,6 @@ static uint8_t pollIdx = 0;
 
 /* Once a sensor answers with a current frame, keep polling only that ID.
  * After SPORT_LOCK_MAX_MISSES consecutive polls without a valid frame, go back to scanning. */
-#define SPORT_LOCK_NONE        0xFFU
-#define SPORT_LOCK_MAX_MISSES  10U
 static uint8_t lockedIdx = SPORT_LOCK_NONE;
 static uint8_t lockMisses = 0;
 
@@ -88,6 +74,12 @@ static inline void waitUntilCycle(uint32_t startCycle, uint32_t targetOffset) {
 }
 
 void SPort_Init(void) {
+    memset(&g_robot_state.power, 0, sizeof(g_robot_state.power));
+    memset(&g_sport_debug, 0, sizeof(g_sport_debug));
+    pollIdx = 0;
+    lockedIdx = SPORT_LOCK_NONE;
+    lockMisses = 0;
+    s_last_poll_tick = HAL_GetTick();
     __HAL_RCC_GPIOA_CLK_ENABLE();
 
     /* Configure PA7 for Very High Speed, Push-Pull */
@@ -268,11 +260,17 @@ bool SPort_PollCurrent(float *currentAmps) {
                 *currentAmps = (float)rawVal / 10.0f;
                 g_sport_debug.current_amps = *currentAmps;
                 g_sport_debug.successful_reads++;
+                g_robot_state.power.current_amps = *currentAmps;
+                g_robot_state.power.current_updated_ms = HAL_GetTick();
+                g_robot_state.power.current_valid = true;
                 return true;
             }
             // AppID 0x0210..0x021F: Voltage (VFAS, 0.01 V units)
             else if ((appId & 0xFFF0) == 0x0210) {
                 g_sport_debug.voltage_volts = (float)rawVal / 100.0f;
+                g_robot_state.power.voltage_volts = g_sport_debug.voltage_volts;
+                g_robot_state.power.voltage_updated_ms = HAL_GetTick();
+                g_robot_state.power.voltage_valid = true;
             }
         } else {
             g_sport_debug.last_crc_ok = false;
@@ -312,3 +310,33 @@ void SPort_GetDiagString(char *buf, uint16_t maxLen) {
 }
 
 
+
+void SPort_Update(uint32_t now_ms) {
+    if ((uint32_t)(now_ms - s_last_poll_tick) >= SPORT_POLL_PERIOD_MS) {
+        s_last_poll_tick = now_ms;
+        float amps;
+        SPort_PollCurrent(&amps);
+    }
+    g_robot_state.power.current_online = g_robot_state.power.current_valid &&
+        ((uint32_t)(HAL_GetTick() - g_robot_state.power.current_updated_ms) < SPORT_STALE_MS);
+}
+
+void SPort_FormatDiagnostics(char *buf, uint16_t size) {
+    snprintf(buf, size,
+             "{\"sport\":{\"wire\":\"%s\",\"clk\":%lu,\"bit\":%lu,\"id\":%u,\"lock\":%u,"
+             "\"rx\":%u,\"crc\":%d,\"app\":%u,\"raw\":%lu,\"cur\":%.2f,\"vb\":%.2f,"
+             "\"reads\":%lu,\"polls\":%lu,\"frame\":[%u,%u,%u,%u,%u,%u,%u,%u]}}\r\n",
+             g_sport_debug.wire_state_idle ? "HIGH" : "LOW",
+             (unsigned long)g_sport_debug.clock_hz,
+             (unsigned long)g_sport_debug.bit_cycles,
+             g_sport_debug.last_poll_id, g_sport_debug.locked_poll_id,
+             g_sport_debug.bytes_received, g_sport_debug.last_crc_ok ? 1 : 0,
+             g_sport_debug.last_app_id, (unsigned long)g_sport_debug.last_raw_val,
+             g_sport_debug.current_amps, g_sport_debug.voltage_volts,
+             (unsigned long)g_sport_debug.successful_reads,
+             (unsigned long)g_sport_debug.total_polls,
+             g_sport_debug.raw_frame[0], g_sport_debug.raw_frame[1],
+             g_sport_debug.raw_frame[2], g_sport_debug.raw_frame[3],
+             g_sport_debug.raw_frame[4], g_sport_debug.raw_frame[5],
+             g_sport_debug.raw_frame[6], g_sport_debug.raw_frame[7]);
+}

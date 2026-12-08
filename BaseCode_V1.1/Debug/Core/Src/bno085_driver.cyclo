@@ -25,3 +25,5 @@
 ../Core/Src/bno085_driver.c:521:6:BNO085_GetRotation	4
 ../Core/Src/bno085_driver.c:530:6:BNO085_GetGameRotation	4
 ../Core/Src/bno085_driver.c:539:7:BNO085_GetEulerYaw	2
+../Core/Src/bno085_driver.c:554:6:BNO085_RobotInit	4
+../Core/Src/bno085_driver.c:590:6:BNO085_RobotUpdate	11

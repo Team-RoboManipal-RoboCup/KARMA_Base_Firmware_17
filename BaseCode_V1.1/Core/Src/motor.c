@@ -5,7 +5,9 @@
  *      Author: daivi
  */
 
+#include "config.h"
 #include "motor.h"
+#include "robot_state.h"
 
 static TIM_HandleTypeDef *s_htim;
 static motor_config_t s_motors[4];
@@ -55,6 +57,10 @@ void motor_set(uint8_t motor_id, int16_t speed)
     }
 
     __HAL_TIM_SET_COMPARE(s_htim, s_motors[motor_id].tim_channel, duty);
+    g_robot_state.motors.pwm[motor_id] = speed;
+    g_robot_state.motors.active = false;
+    for (unsigned i = 0; i < 4; ++i)
+        g_robot_state.motors.active |= g_robot_state.motors.pwm[i] != 0;
 }
 
 void motor_stop_all(void)

@@ -7,46 +7,15 @@ extern "C" {
 
 #include <stdint.h>
 #include <stdbool.h>
+#include "config.h"
 #include "bno_port.h"
+#include "robot_state.h"
+
+void BNO085_RobotInit(void);
+void BNO085_RobotUpdate(uint32_t now_ms);
 
 
-/* ============================================================
- * Configuration
- * ============================================================ */
-
-#define BNO085_RX_BUFFER_SIZE     256
-
-
-/* ============================================================
- * SHTP channels
- * ============================================================ */
-
-#define BNO_CHANNEL_COMMAND       0
-#define BNO_CHANNEL_EXECUTABLE    1
-#define BNO_CHANNEL_CONTROL       2
-#define BNO_CHANNEL_INPUT         3
-#define BNO_CHANNEL_WAKE_INPUT    4
-#define BNO_CHANNEL_GYRO_ROTATION 5
-
-
-/* ============================================================
- * SH-2 sensor report IDs
- * ============================================================ */
-
-#define BNO_REPORT_ACCEL          0x01
-#define BNO_REPORT_GYRO           0x02
-#define BNO_REPORT_MAG            0x03
-#define BNO_REPORT_LINEAR_ACCEL   0x04
-#define BNO_REPORT_ROTATION       0x05
-#define BNO_REPORT_GRAVITY        0x06
-#define BNO_REPORT_GAME_ROTATION  0x08
-
-
-/* ============================================================
- * SH-2 commands
- * ============================================================ */
-
-#define BNO_CMD_SET_FEATURE       0xFD
+/* BNO085 driver & SHTP/SH-2 constants live in config.h */
 
 
 
@@ -75,13 +44,7 @@ typedef enum
  * Vector
  * ============================================================ */
 
-typedef struct
-{
-    float x;
-    float y;
-    float z;
-
-} BNO_Vector3;
+typedef RobotVector3 BNO_Vector3;
 
 
 /* ============================================================

@@ -1,15 +1,9 @@
+#include "config.h"
 #include "bno085_driver.h"
 #include <string.h>
 #include <math.h>
 
-/* ============================================================
- * Internal constants
- * ============================================================ */
-
-#define SHTP_HEADER_SIZE           4
-#define SH2_REPORT_BASE_TIMESTAMP  0xFB
-#define SH2_REPORT_TIMESTAMP_REBASE 0xF3
-#define SH2_REPORT_COMMAND_RESPONSE 0xF1
+/* SHTP/SH-2 protocol constants live in config.h */
 
 /* ============================================================
  * Little-endian decoding helpers
@@ -545,4 +539,77 @@ float BNO085_GetEulerYaw(const BNO_Quaternion *q)
     float cosy_cosp = 1.0f - 2.0f * (q->y * q->y + q->z * q->z);
     float yaw = atan2f(siny_cosp, cosy_cosp) * (180.0f / 3.141592653589793f);
     return yaw;
+}
+/* Robot-facing lifecycle: owns report selection, retry policy and conversion. */
+static BNO085 s_bno;
+static BNO_Port s_bno_port;
+static uint32_t s_last_feature_retry;
+
+void BNO085_RobotInit(void) {
+  memset(&g_robot_state.imu, 0, sizeof(g_robot_state.imu));
+  memset(&s_bno, 0, sizeof(s_bno));
+  s_last_feature_retry = 0;
+
+  BNO_Port_Init(&s_bno_port);
+  if (BNO_Port_Detect()) {
+    if (BNO085_Init(&s_bno, &s_bno_port) == BNO_PORT_OK) {
+      /* Drain initial startup and advertisement SHTP packets from BNO boot */
+      for (int i = 0; i < 15; i++) {
+        BNO085_Update(&s_bno);
+        s_bno_port.delay_ms(10);
+      }
+
+      /* Enable Game Rotation Vector (50Hz / 20000us) for drift-free yaw */
+      BNO085_EnableGameRotation(&s_bno, 20000);
+      s_bno_port.delay_ms(20);
+      /* Enable standard Rotation Vector as fallback */
+      BNO085_EnableRotation(&s_bno, 20000);
+      s_bno_port.delay_ms(20);
+      /* Enable Linear Acceleration (50Hz / 20000us) for gravity-free x, y */
+      BNO085_EnableLinearAccel(&s_bno, 20000);
+      s_bno_port.delay_ms(20);
+      /* Enable standard Acceleration as fallback */
+      BNO085_EnableAccel(&s_bno, 20000);
+      s_bno_port.delay_ms(20);
+      /* Enable Calibrated Gyroscope (50Hz / 20000us) for angular velocity x, y */
+      BNO085_EnableGyro(&s_bno, 20000);
+      s_bno_port.delay_ms(20);
+
+      g_robot_state.imu.initialized = true;
+    }
+  }
+
+}
+
+void BNO085_RobotUpdate(uint32_t now_ms) {
+  /* 1. Process pending BNO085 SHTP packets */
+  if (g_robot_state.imu.initialized) {
+    for (int i = 0; i < 8; i++) {
+      if (BNO085_Update(&s_bno) != BNO_PORT_OK)
+        break;
+    }
+
+    /* If no sensor reports have arrived yet, re-send SetFeature requests every 250ms */
+    if (s_bno.diag.rx_reports == 0 &&
+        (now_ms - s_last_feature_retry >= 250)) {
+      s_last_feature_retry = now_ms;
+      BNO085_EnableGameRotation(&s_bno, 20000);
+      BNO085_EnableRotation(&s_bno, 20000);
+      BNO085_EnableLinearAccel(&s_bno, 20000);
+      BNO085_EnableAccel(&s_bno, 20000);
+      BNO085_EnableGyro(&s_bno, 20000);
+    }
+  }
+
+
+  BNO_Quaternion q;
+  g_robot_state.imu.yaw_valid =
+      BNO085_GetGameRotation(&s_bno, &q) || BNO085_GetRotation(&s_bno, &q);
+  if (g_robot_state.imu.yaw_valid)
+    g_robot_state.imu.yaw_deg = BNO085_GetEulerYaw(&q);
+  g_robot_state.imu.accel_valid =
+      BNO085_GetLinearAccel(&s_bno, &g_robot_state.imu.accel_mps2) ||
+      BNO085_GetAccel(&s_bno, &g_robot_state.imu.accel_mps2);
+  g_robot_state.imu.gyro_valid =
+      BNO085_GetGyro(&s_bno, &g_robot_state.imu.gyro_radps);
 }

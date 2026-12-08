@@ -105,3 +105,52 @@ where $R = 35.0\text{ mm}$ and $W = 150.0\text{ mm}$.
 ## Future Work / Known Limitations
 * **Retained Bare-Metal Bottlenecks:** Although V1.1 fixes driver electrical overstress and PCB track issues, it retains all architectural flaws of V1.0: USB buffer race conditions on `CDC_Transmit_FS()`, lack of I2C bus recovery bit-banging, and loop timing jitter.
 * **Deprecation Notice:** BaseCode V1.1 is deprecated and superseded by BaseCode V2.0 (Zero-Heap FreeRTOS + 2D State Matrix Architecture).
+
+## Driver-owned shared state
+
+- main.c: CubeMX clock/peripheral setup and calls to robot_init/robot_loop.
+- robot.c: owns g_robot_state, wires hardware, services queued commands,
+  schedules driver updates, and serializes the existing JSON protocol.
+- robot_state.h: published values and units, without hardware/protocol dependencies.
+- encoder.c: timer rollover handling, accumulated counts and per-update deltas.
+  Sampling runs every loop independently of USB telemetry.
+- bno085_driver.c: IMU startup, feature retries, preferred/fallback report
+  selection, yaw conversion, and acceleration/gyro publication.
+- sport.c: polling cadence, decoding, current freshness, voltage and diagnostics.
+- motor.c: clamping, direction/PWM outputs, and applied motor state.
+
+Each driver is the sole writer of its named state section. Consumers read the
+state and call driver APIs to request changes. Private handles, retry timers,
+and protocol data remain in the owning source file. USB receive interrupts
+only enqueue bytes. Command execution and shared-state reads/writes happen
+in the main loop. This is a bare-metal ownership contract, not an RTOS lock;
+future tasks must add synchronization or publish snapshots before sharing it.
+
+IMU validity means a report has been received since initialization, not freshness.
+The existing JSON ok field still means IMU initialized. SmartPort cs means a
+current sample was received within 1000 ms, independently of voltage validity.
+Encoder deltas now cover one loop update; accumulated counts and JSON field
+names/units remain unchanged. No new odometry model is introduced.
+
+To add a sensor, add a named output section to RobotState, implement its init
+and update functions in its driver, and call them from robot_init/robot_loop.
+Keep conversions, filtering, validity and retry rules in that driver. Add only
+serialization of the resulting values to telemetry, and test the driver with
+mocked hardware. Do not perform bus transactions or publish state from an ISR.
+
+USB copies accepted output into its own buffer until completion. Receive
+overflow drops partial input through the next line boundary; overlong commands
+are discarded. The pre-existing motor watchdog constant remains unenforced;
+this refactor does not introduce a command timeout.
+
+### Refactor validation
+
+Build with cmake --preset Debug and cmake --build --preset Debug with the ARM
+toolchain, CMake and Ninja on PATH. CubeIDE discovers Core/Src/robot.c through
+its Core source entry; regenerate its managed build before using old Debug makefiles.
+
+Host regression tests in tests compile the real driver implementations with
+a minimal HAL mock. Run tests/run.ps1 -Compiler <host-gcc-path> for encoder
+rollover, applied PWM/clamping/direction mirroring, and IMU fallback/yaw checks.
+Hardware validation still requires encoder motion, IMU reports, SmartPort
+disconnect/reconnect and USB command/telemetry checks on the board.

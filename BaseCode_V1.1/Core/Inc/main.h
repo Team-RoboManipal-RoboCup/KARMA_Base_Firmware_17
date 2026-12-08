@@ -33,6 +33,7 @@ extern "C" {
 /* USER CODE BEGIN Includes */
 #include <stdint.h>
 #include <stdbool.h>
+#include "config.h"
 /* USER CODE END Includes */
 
 /* Exported types ------------------------------------------------------------*/
@@ -42,16 +43,7 @@ extern "C" {
 
 /* Exported constants --------------------------------------------------------*/
 /* USER CODE BEGIN EC */
-#define FIRMWARE_VERSION        "1.1"
-#define TELEMETRY_INTERVAL_MS   20    /* 50 Hz JSON telemetry rate */
-#define MOTOR_WATCHDOG_TIMEOUT  1500  /* Stop motors if no command within 1500 ms (0 to disable) */
 
-/* FrSky SmartPort current sensor (PA7, bit-banged) */
-#define SPORT_POLL_OFFSET_MS    8     /* Poll this many ms after each telemetry frame */
-#define SPORT_STALE_MS          1000  /* Report sensor offline ("cs":0) if no current frame within this time */
-#ifndef SPORT_POLL_PERIOD_MS
-#define SPORT_POLL_PERIOD_MS    12U   /* Free-running 12 ms polling interval */
-#endif
 /* USER CODE END EC */
 
 /* Exported macro ------------------------------------------------------------*/

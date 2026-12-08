@@ -1,0 +1,11 @@
+../Core/Src/robot.c:28:6:robot_process_rx	32	static,ignoring_inline_asm
+../Core/Src/robot.c:43:13:robot_service_rx	32	static,ignoring_inline_asm
+../Core/Src/robot.c:73:13:parse_json_int	32	static
+../Core/Src/robot.c:89:6:robot_set_motor	16	static
+../Core/Src/robot.c:93:6:robot_set_all_motors	24	static
+../Core/Src/robot.c:99:6:robot_stop	8	static
+../Core/Src/robot.c:103:9:robot_get_motor_pwm	16	static
+../Core/Src/robot.c:119:13:parse_command	72	static
+../Core/Src/robot.c:238:13:robot_parse_rx	24	static
+../Core/Src/robot.c:257:6:robot_init	64	static
+../Core/Src/robot.c:278:6:robot_loop	200	static

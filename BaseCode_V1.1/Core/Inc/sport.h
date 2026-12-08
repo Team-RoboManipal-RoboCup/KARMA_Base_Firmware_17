@@ -13,8 +13,12 @@ extern "C" {
 #endif
 
 #include "main.h"
+#include "config.h"
 #include <stdbool.h>
 #include <stdint.h>
+
+/* SmartPort timing constants live in config.h */
+
 
 typedef struct {
     uint32_t clock_hz;
@@ -39,6 +43,9 @@ extern SPort_DebugInfo_t g_sport_debug;
  * @brief Initialize SmartPort on PA7 (57600 baud, inverted logic, DWT cycle counter).
  */
 void SPort_Init(void);
+/* Poll when due and publish values/freshness into g_robot_state. */
+void SPort_Update(uint32_t now_ms);
+void SPort_FormatDiagnostics(char *buf, uint16_t size);
 
 /**
  * @brief Send SmartPort poll header (0x7E + Physical ID).

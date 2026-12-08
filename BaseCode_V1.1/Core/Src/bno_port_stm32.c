@@ -1,3 +1,4 @@
+#include "config.h"
 #include "bno_port.h"
 #include "main.h"
 

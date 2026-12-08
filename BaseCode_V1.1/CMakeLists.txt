@@ -45,11 +45,13 @@ target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
 # Add sources to executable
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user sources here
+    Core/Src/robot.c
     Core/Src/bno085_driver.c
     Core/Src/bno_port_stm32.c
     Core/Src/encoder.c
     Core/Src/motor.c
     Core/Src/sport.c
+    Core/Src/rtt_telemetry.c
 )
 
 # Add include paths
@@ -72,3 +74,6 @@ target_link_libraries(${CMAKE_PROJECT_NAME}
 
     # Add user defined libraries
 )
+
+# Enable float formatting in newlib-nano snprintf/printf (matches STM32CubeIDE .cproject)
+target_link_options(${CMAKE_PROJECT_NAME} PRIVATE -Wl,-u,_printf_float)
