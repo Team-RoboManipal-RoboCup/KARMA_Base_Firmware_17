@@ -7,6 +7,8 @@
 
 #include "config.h"
 #include "rtt_telemetry.h"
+#include "main.h"
+#include "robot_state.h"
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -271,4 +273,130 @@ void RTT_PlotBool(const char *key, uint8_t val)
   {
     RTT_Write(buf, (unsigned)len);
   }
+}
+
+/* ============================================================
+ * Robot-facing RTT lifecycle & live telemetry streaming
+ * ============================================================ */
+
+volatile BmpTelemetry_t g_bmp_telemetry = {
+  .uptime_ms      = 0,
+  .uptime_sec     = 0,
+  .loop_counter   = 0,
+  .cpu_cycles     = 0,
+  .rtt_tx_packets = 0,
+  .cdc_tx_packets = 0,
+  .status_banner  = "SYS: RTT ONLINE"
+};
+
+volatile uint32_t loop_counter            = 0;
+volatile uint32_t cpu_cycles              = 0;
+volatile uint8_t  rtt_telemetry_enable    = 1;   /* 1 = RTT stream active, 0 = muted (modify live in GDB) */
+volatile uint32_t rtt_telemetry_period_ms = 50;  /* 20 Hz Teleplot stream over SWD RTT (modify live in GDB) */
+volatile uint32_t rtt_tx_packets          = 0;
+volatile uint32_t cdc_tx_packets          = 0;
+
+static uint32_t s_last_rtt_tick = 0;
+
+/* Retarget libc printf() to non-blocking Segger RTT Channel 0 */
+int __io_putchar(int ch)
+{
+  char c = (char)ch;
+  if (c == '\n')
+  {
+    char r = '\r';
+    RTT_Write(&r, 1);
+  }
+  RTT_Write(&c, 1);
+  return ch;
+}
+
+static void rtt_stream_robot_state(uint32_t now_ms)
+{
+  rtt_tx_packets++;
+  g_bmp_telemetry.rtt_tx_packets = rtt_tx_packets;
+
+  /* IMU (BNO085) */
+  RTT_PlotFloat("yaw", g_robot_state.imu.yaw_deg, 2);
+  RTT_PlotFloat("ax", g_robot_state.imu.accel_mps2.x, 3);
+  RTT_PlotFloat("ay", g_robot_state.imu.accel_mps2.y, 3);
+  RTT_PlotFloat("az", g_robot_state.imu.accel_mps2.z, 3);
+  RTT_PlotFloat("wx", g_robot_state.imu.gyro_radps.x, 3);
+  RTT_PlotFloat("wy", g_robot_state.imu.gyro_radps.y, 3);
+  RTT_PlotFloat("wz", g_robot_state.imu.gyro_radps.z, 3);
+  RTT_PlotBool("ok", g_robot_state.imu.initialized ? 1U : 0U);
+  RTT_PlotBool("imu_yv", g_robot_state.imu.yaw_valid ? 1U : 0U);
+  RTT_PlotBool("imu_av", g_robot_state.imu.accel_valid ? 1U : 0U);
+  RTT_PlotBool("imu_gv", g_robot_state.imu.gyro_valid ? 1U : 0U);
+
+  /* Dead-Wheel Encoders */
+  RTT_PlotInt("e1", g_robot_state.encoders.count[0]);
+  RTT_PlotInt("e2", g_robot_state.encoders.count[1]);
+  RTT_PlotInt("e3", g_robot_state.encoders.count[2]);
+  RTT_PlotInt("de1", g_robot_state.encoders.delta[0]);
+  RTT_PlotInt("de2", g_robot_state.encoders.delta[1]);
+  RTT_PlotInt("de3", g_robot_state.encoders.delta[2]);
+
+  /* Motors (Applied PWM after 50% safety clamping) */
+  RTT_PlotInt("m1", g_robot_state.motors.pwm[0]);
+  RTT_PlotInt("m2", g_robot_state.motors.pwm[1]);
+  RTT_PlotInt("m3", g_robot_state.motors.pwm[2]);
+  RTT_PlotInt("m4", g_robot_state.motors.pwm[3]);
+  RTT_PlotBool("m_act", g_robot_state.motors.active ? 1U : 0U);
+
+  /* Power (FrSky SmartPort) */
+  RTT_PlotFloat("cur", g_robot_state.power.current_amps, 2);
+  RTT_PlotFloat("vb", g_robot_state.power.voltage_volts, 2);
+  RTT_PlotBool("cs", g_robot_state.power.current_online ? 1U : 0U);
+  RTT_PlotBool("cur_v", g_robot_state.power.current_valid ? 1U : 0U);
+  RTT_PlotBool("vb_v", g_robot_state.power.voltage_valid ? 1U : 0U);
+
+  /* System & Profiling */
+  RTT_PlotUInt("uptime", now_ms);
+  RTT_PlotUInt("loop", loop_counter);
+  RTT_PlotUInt("cycles", cpu_cycles);
+  RTT_PlotUInt("rtt_pkts", rtt_tx_packets);
+}
+
+void RTT_RobotInit(void)
+{
+  CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+  DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
+  RTT_Init();
+
+  printf("\r\n====================================================\r\n");
+  printf("  KARMA BaseCode V%s SEGGER RTT TELEMETRY ONLINE  \r\n", FIRMWARE_VERSION);
+  printf("  Core Clock: %lu MHz | RTT Buffer: %u bytes      \r\n",
+         (unsigned long)(SystemCoreClock / 1000000UL), (unsigned)RTT_UP_BUFFER_SIZE);
+  printf("  Protocol: Teleplot '>key:value\\n' stream           \r\n");
+  printf("  Farpatch BMP Wi-Fi RTT Server Ready                 \r\n");
+  printf("====================================================\r\n\r\n");
+  strncpy((char *)g_bmp_telemetry.status_banner, "SYS: RTT TELEMETRY ACTIVE",
+          sizeof(g_bmp_telemetry.status_banner) - 1);
+
+  s_last_rtt_tick = HAL_GetTick();
+}
+
+void RTT_RobotUpdate(uint32_t now_ms)
+{
+  loop_counter++;
+  cpu_cycles = DWT->CYCCNT;
+
+  g_bmp_telemetry.uptime_ms    = now_ms;
+  g_bmp_telemetry.uptime_sec   = now_ms / 1000U;
+  g_bmp_telemetry.loop_counter = loop_counter;
+  g_bmp_telemetry.cpu_cycles   = cpu_cycles;
+
+  if (rtt_telemetry_enable &&
+      (now_ms - s_last_rtt_tick >= rtt_telemetry_period_ms))
+  {
+    s_last_rtt_tick = now_ms;
+    rtt_stream_robot_state(now_ms);
+  }
+}
+
+void RTT_RecordCdcTx(void)
+{
+  cdc_tx_packets++;
+  g_bmp_telemetry.cdc_tx_packets = cdc_tx_packets;
 }

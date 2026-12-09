@@ -14,9 +14,32 @@
 #define RX_CAPACITY             512U
 
 /* ============================================================================
- * Motor Control & Safety (from motor.h)
+ * Motor Control & Safety (from motor.h & robot.c)
  * ========================================================================== */
 #define MOTOR_MAX_PWM_LIMIT     500   /* Limit max PWM to under 50% duty cycle (-500..+500) */
+
+#define MOTOR1_TIM_CHANNEL      TIM_CHANNEL_1
+#define MOTOR1_DIR_PORT         DIR1_GPIO_Port
+#define MOTOR1_DIR_PIN          DIR1_Pin
+
+#define MOTOR2_TIM_CHANNEL      TIM_CHANNEL_2
+#define MOTOR2_DIR_PORT         DIR2_GPIO_Port
+#define MOTOR2_DIR_PIN          DIR2_Pin
+
+#define MOTOR3_TIM_CHANNEL      TIM_CHANNEL_3
+#define MOTOR3_DIR_PORT         DIR3_GPIO_Port
+#define MOTOR3_DIR_PIN          DIR3_Pin
+
+#define MOTOR4_TIM_CHANNEL      TIM_CHANNEL_4
+#define MOTOR4_DIR_PORT         DIR4_GPIO_Port
+#define MOTOR4_DIR_PIN          DIR4_Pin
+
+#define MOTOR_CONFIG_INIT { \
+    {MOTOR1_TIM_CHANNEL, MOTOR1_DIR_PORT, MOTOR1_DIR_PIN}, /* M1: PA0 (TIM5_CH1), DIR: PB0 */ \
+    {MOTOR2_TIM_CHANNEL, MOTOR2_DIR_PORT, MOTOR2_DIR_PIN}, /* M2: PA1 (TIM5_CH2), DIR: PB1 */ \
+    {MOTOR3_TIM_CHANNEL, MOTOR3_DIR_PORT, MOTOR3_DIR_PIN}, /* M3: PA2 (TIM5_CH3), DIR: PB2 */ \
+    {MOTOR4_TIM_CHANNEL, MOTOR4_DIR_PORT, MOTOR4_DIR_PIN}  /* M4: PA3 (TIM5_CH4), DIR: PB12 */ \
+}
 
 /* ============================================================================
  * SEGGER RTT Telemetry (from rtt_telemetry.h)

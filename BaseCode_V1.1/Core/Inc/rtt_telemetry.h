@@ -56,6 +56,30 @@ typedef struct {
 /* The exported RTT Control Block symbol discovered by BMP / Farpatch / GDB */
 extern SEGGER_RTT_CB _SEGGER_RTT;
 
+/* Live-inspectable & tunable BMP/Farpatch telemetry globals (GDB / RTT) */
+typedef struct {
+  volatile uint32_t uptime_ms;
+  volatile uint32_t uptime_sec;
+  volatile uint32_t loop_counter;
+  volatile uint32_t cpu_cycles;
+  volatile uint32_t rtt_tx_packets;
+  volatile uint32_t cdc_tx_packets;
+  char              status_banner[40];
+} BmpTelemetry_t;
+
+extern volatile BmpTelemetry_t g_bmp_telemetry;
+extern volatile uint32_t       loop_counter;
+extern volatile uint32_t       cpu_cycles;
+extern volatile uint8_t        rtt_telemetry_enable;
+extern volatile uint32_t       rtt_telemetry_period_ms;
+extern volatile uint32_t       rtt_tx_packets;
+extern volatile uint32_t       cdc_tx_packets;
+
+/* Robot-level RTT lifecycle (mirrors BNO085_RobotInit / BNO085_RobotUpdate) */
+void     RTT_RobotInit(void);
+void     RTT_RobotUpdate(uint32_t now_ms);
+void     RTT_RecordCdcTx(void);
+
 /* Lifecycle & Low-Level Writing */
 void     RTT_Init(void);
 unsigned RTT_Write(const char* pData, unsigned NumBytes);
